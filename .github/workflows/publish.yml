@@ -8,7 +8,7 @@ name: Publish to PyPI
 #
 # Requiere darlo de alta una vez en PyPI, en el proyecto:
 #   Publishing -> Add a new publisher -> GitHub
-#   Owner: vocea-admin | Repository: sdk-python | Workflow: publish.yml
+#   Owner: vocea-app | Repository: sdk-python | Workflow: publish.yml
 #
 # Mientras el paquete no exista todavía en PyPI, se da de alta como "pending
 # publisher" desde https://pypi.org/manage/account/publishing/ con los mismos
@@ -39,22 +39,28 @@ jobs:
           python-version: '3.12'
 
       - name: Instalar dependencias
-        run: python -m pip install --upgrade pip build pytest respx httpx
+        run: |
+          python -m pip install --upgrade pip build
+          python -m pip install -e ".[dev]"
 
       # La misma cadena que el CI: no se publica nada sin verificar.
-      - name: Tests
-        run: python -m pytest -q
+      - name: Lint, tipos y tests
+        run: |
+          ruff check .
+          ruff format --check .
+          mypy
+          python -m pytest -q
 
-      - name: Comprobar que la etiqueta coincide con pyproject.toml
+      - name: Comprobar que la etiqueta coincide con la versión del paquete
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           ETIQUETA="${GITHUB_REF_NAME#v}"
           MANIFIESTO="$(python -c "
-          import tomllib
-          print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])
+          import re
+          print(re.search(r'__version__ = \"([^\"]+)\"', open('vocea_sdk/_version.py').read()).group(1))
           ")"
           if [ "$ETIQUETA" != "$MANIFIESTO" ]; then
-            echo "La etiqueta dice $ETIQUETA y pyproject.toml dice $MANIFIESTO." >&2
+            echo "La etiqueta dice $ETIQUETA y vocea_sdk/_version.py dice $MANIFIESTO." >&2
             echo "Publicar así dejaría la etiqueta apuntando a otra versión." >&2
             exit 1
           fi

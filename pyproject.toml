@@ -4,21 +4,18 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vocea-sdk"
-version = "0.5.0"
-description = "Official Vocea SDK for Python: text-to-speech, voice cloning and transcription"
+dynamic = ["version"]
+description = "Official Vocea SDK for Python: account, Speech (text-to-speech, voice cloning, transcription) and Calls behind a single API key"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "vocea.app", email = "contact@vocea.app" }]
-keywords = ["tts", "text-to-speech", "speech-to-text", "voice-cloning", "vocea"]
-dependencies = ["httpx>=0.27"]
+keywords = ["tts", "text-to-speech", "speech-to-text", "voice-cloning", "voice-calls", "vocea"]
+dependencies = ["httpx>=0.27,<1"]
 
-# La ficha de PyPI se construye con esto. Sin clasificadores el paquete no
-# aparece en las búsquedas por lenguaje ni por estado de desarrollo, y sin
-# `readme` la página sale en blanco.
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Developers",
   "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent",
@@ -35,19 +32,41 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://vocea.app"
-Repository = "https://github.com/vocea-admin/sdk-python"
-Issues = "https://github.com/vocea-admin/sdk-python/issues"
+Repository = "https://github.com/vocea-app/sdk-python"
+Issues = "https://github.com/vocea-app/sdk-python/issues"
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "respx>=0.21"]
+dev = ["pytest>=8.0", "mypy>=1.10", "ruff>=0.5", "build>=1.2"]
 
-# py.typed va dentro del paquete y hatchling lo incluye, pero declararlo aquí
-# deja constancia de que es intencionado: sin ese marcador, mypy ignora las
-# anotaciones de la librería en los proyectos que la usan.
+[tool.hatch.version]
+path = "vocea_sdk/_version.py"
+
+# py.typed va dentro del paquete y hatchling lo incluye; declararlo deja
+# constancia de que es intencionado.
 [tool.hatch.build.targets.wheel]
 packages = ["vocea_sdk"]
+
+[tool.hatch.build.targets.sdist]
+include = ["vocea_sdk", "tests", "e2e", "README.md", "LICENSE", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Permite `pytest -q` sin instalar el paquete antes.
 pythonpath = ["."]
+markers = ["e2e: contra QA; solo a demanda (pytest e2e -m e2e), nunca en CI"]
+addopts = "-m 'not e2e'"
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["vocea_sdk"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["vocea_sdk", "tests", "e2e"]
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "W"]
+ignore = ["E501", "B904"]

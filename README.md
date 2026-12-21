@@ -1,358 +1,307 @@
 # vocea-sdk
 
-Official Vocea SDK for Python 3.10+.
-
-## Installation
+SDK oficial de Vocea para Python 3.10+. Una sola clave de API de organización da acceso a la
+**cuenta** (saldo y pagos), **Speech** (voz a partir de texto, clonado, transcripción) y **Calls**
+(llamadas de voz automáticas), sobre un solo host de entrada.
 
 ```bash
-pip install vocea-sdk
+pip install vocea-sdk        # única dependencia: httpx
 ```
-
-## Quick Start
-
-```python
-from vocea_sdk import VoceaClient, studio_params
-
-client = VoceaClient(api_key="vca_your_api_key")
-
-# Generate speech
-audio = client.audios.generate(
-    voice_id="uuid-of-voice",
-    text="Hello, world!",
-    language_code="en",
-    speed=1.0,
-    advanced_params=studio_params(stability=50, clarity=80),
-)
-print(audio.audioUrl)
-
-# Download audio bytes
-data = client.audios.download(audio.id)
-with open("output.mp3", "wb") as f:
-    f.write(data)
-
-# Transcribe audio
-with open("recording.mp3", "rb") as f:
-    result = client.stt.transcribe(f, language="en-US")
-print(result.transcript)
-
-# Clone a voice. provider_ids is required: at least one provider, and you
-# can pass several to get the voice in more than one quality tier.
-with open("sample.mp3", "rb") as f:
-    voice = client.voices.clone(
-        name="My Voice",
-        audio_samples=[("sample.mp3", f, "audio/mpeg")],
-        provider_ids=["provider-uuid"],
-    )
-print(voice.id, voice.status, voice.balanceEarnedTotal)
-```
-
-## Voices
-
-A `Voice` carries everything the API returns for it, including its state on
-each TTS provider:
-
-```python
-voice = client.voices.get("uuid-of-voice")
-print(voice.gender, voice.languageCode, voice.cloneAudioDuration)
-for provider in voice.providers:
-    # snake_case, because that is how the API sends this one object
-    print(provider.name, provider.is_cloned, provider.has_sample_preview)
-```
-
-`isFavorited` and `favoritesCount` are `None` when the endpoint does not
-report them — only the listings do — and `country`/`region` are `None` unless
-the query loaded them. `warnings` is only populated by `voices.clone()`.
-
-Models ignore any key the API sends that they do not declare, so a new field
-on the server never breaks an installed client.
-
-## Balance
-
-Balance is denominated in US dollars and every decimal field arrives as a
-number, never as a string:
-
-```python
-# Current balance of the authenticated user
-wallet = client.users.balance()
-print(wallet.balance)  # 10.42544375
-
-# Top-up packages, and the checkout URL to pay for one
-for pkg in client.balance.list_packages():
-    print(pkg.id, pkg.name, pkg.priceUsd)
-
-checkout = client.balance.checkout(
-    package_id="uuid-of-package",
-    success_url="https://my-app/thanks",  # optional
-)
-print(checkout.checkoutUrl)
-
-# Transaction history, optionally filtered by type
-page = client.balance.list_transactions(page=1, limit=20, type="consumption")
-for tx in page.items:
-    # amount is positive when it adds balance, negative when it spends it
-    print(tx.createdAt, tx.type, tx.amount, tx.description)
-```
-
-| Field | Model |
-| --- | --- |
-| `balance` | `UsdBalance` |
-| `priceUsd` | `BalancePackage` |
-| `amount` | `BalanceTransaction` |
-| `balanceEarnedTotal` | `Voice`, `VoiceEarnings` |
-| `balanceEarned` | `MonthlyEarning` |
-| `balanceConsumed` | `TranscribeResult` |
-
-## Getting an API key
-
-Everything except `client.auth` needs an API key. If you do not have one yet,
-the SDK can issue it: sign in and create one. Build the client with an empty key
-when you are only going to call `auth`.
 
 ```python
 from vocea_sdk import VoceaClient
 
-session = VoceaClient(api_key="").auth.login("you@example.com", "your-password")
-print(session.user.email, session.user.balance)
-
-# The key is readable exactly once: only its hash is stored. Creating a new one
-# replaces the previous key.
-client = VoceaClient(api_key=session.access_token)
-print(client.users.create_api_key().apiKey)
+with VoceaClient() as vocea:                      # lee VOCEA_API_KEY
+    print(vocea.account.wallet.get().available_usd)
 ```
 
-`auth` also covers `register`, `verify_email`, `resend_verification`,
-`forgot_password`, `reset_password` and `logout`. `forgot_password` answers the
-same whether or not the address exists — telling them apart would let anyone
-check which emails are registered.
-
-### Registering an account and accepting the terms
-
 ```python
-from vocea_sdk import VoceaClient, VoceaError
-
-client = VoceaClient(api_key="")
-try:
-    message = client.auth.register(
-        full_name="Ada Lovelace",
-        email="ada@example.com",
-        password="a-strong-password",
-        birth_year=1990,
-        accept_terms=True,  # only after the person has accepted the terms
-    )
-except VoceaError as e:
-    # Without acceptance the API answers 400/422 and the server's message
-    # reaches you untouched: "Debes aceptar los Términos de Servicio y la
-    # Política de Privacidad".
-    print(e.status_code, e)
-```
-
-`accept_terms=True` means the person signing up has read and expressly accepted
-Vocea's Terms of Service and Privacy Policy. Accepting is that person's act, so
-the SDK never does it for them: the default is `False`, and in that case the
-field is not sent at all (the request body is exactly what it was before 0.5.0).
-`accept_terms=True` is the only value that adds `"accept_terms": true` to the
-body. Show your users the terms and collect their consent before passing it.
-
-Until the Vocea API starts requiring it, the parameter is optional. Once it
-does, calling `register` without it fails with a `VoceaError` (status 400 or
-422) carrying the message above; the fix is to ask for acceptance in your sign-up
-flow and pass `accept_terms=True`.
-
-## Advanced generation parameters
-
-Each quality tier takes its own parameters, and sending one from another tier
-fails the call with `INVALID_ADVANCED_PARAMS`. Build the dict with the helpers:
-
-| Tier                  | Helper                       | Parameters and ranges                                     |
-| --------------------- | ---------------------------- | --------------------------------------------------------- |
-| `standard` (Inworld)  | `standard_params(e)`         | `expressiveness` 0–100 (default 50)                       |
-| `premium` (Minimax)   | `premium_params(p, v, emo)`  | `pitch` **integer −12…12**, `volume` 0–100, `emotion`     |
-| `studio` (ElevenLabs) | `studio_params(s, c, st)`    | `stability` 0–100, `clarity` 0–100, `style` 0–100         |
-
-Everything is a 0–100 scale that the API rescales per provider, with one
-exception: `pitch` is a real semitone count, so it runs from −12 to 12 and has
-to be a whole number. The helpers validate the range before the request goes
-out, so a mistake costs nothing.
-
-`speed` (0.5–1.5) applies to every tier and goes outside `advanced_params`.
-
-## Models and providers
-
-`models.list()` is where provider IDs come from — the ones `voices.clone()`
-requires. The detail endpoint does not send them, so only the listing has them.
-
-```python
-for m in client.models.list():
-    print(m.id, m.name, m.providerId, m.maxCharacters)
-```
-
-## Publishing a voice
-
-A voice needs its origin and age range filled in before it can be submitted to
-the public catalogue. Once published it earns balance every time somebody else
-generates audio with it.
-
-```python
-client.voices.update_metadata(
-    voice.id,
-    country_id="country-uuid",
-    age_range="adult",
-    new_region_name="Andalucía",  # created if it does not exist yet
+audio = vocea.speech.audios.generate(
+    provider_voice_id="…", text="Hola, mundo", language_code="es"
 )
-
-# Fails with VOICE_METADATA_INCOMPLETE if anything above is missing.
-client.voices.request_public(voice.id)
-
-earnings = client.voices.earnings(voice.id)
-print(earnings.balanceEarnedTotal, earnings.timesUsed)
+vocea.speech.audios.download_to(audio.id, "hola.mp3")
 ```
 
-## Transcriptions
+## Configuración
 
-Transcriptions are stored and can be listed or removed later. Deleting one does
-not refund the balance it spent.
+| Opción | Por omisión | Qué hace |
+|---|---|---|
+| `api_key` | `VOCEA_API_KEY` | Clave de organización `vca_…` (se crea en la web de la cuenta, Organización → Claves de API). Sin ella o sin el prefijo `vca_`, `VoceaConfigError` al construir. |
+| `account_url` | `VOCEA_ACCOUNT_URL` o `https://account.vocea.app` | Único host escrito en el SDK. Debe ser `https://` (`http://` solo para `localhost`, `127.0.0.1`, `[::1]`). |
+| `timeout` | `120.0` | Segundos por petición (cada fase: conexión, envío, lectura). Sobrescribible por llamada con `timeout=`. |
+| `max_retries` | `2` | Reintentos (hasta `1 + max_retries` intentos). `0` los desactiva. |
+| `app_info` | — | Texto que se añade al `User-Agent`. |
+| `http_client` | — | Un `httpx.Client` propio (proxies, pruebas con `httpx.MockTransport`). No se cierra con `close()`. |
+
+La clave se envía siempre como `Authorization: Bearer …` y nunca aparece en `repr`, errores ni
+registros (se muestra como `vca_xxxxxxxx…`). Construir el cliente no hace red.
+
+### Descubrimiento
+
+Los hosts de Speech y Calls no están escritos en el SDK: salen de
+`GET {account_url}/.well-known/vocea.json`, que se pide en la primera llamada, se guarda en memoria
+(`Cache-Control`, entre 30 s y 1 h, con `ETag`), se pide una sola vez aunque haya muchas llamadas
+concurrentes y, si la cuenta no responde, se sigue usando la última copia hasta 24 h. Si el
+documento no lista un producto, la llamada lanza `VoceaProductUnavailableError`.
 
 ```python
-page = client.stt.list_transcriptions(page=1, limit=20)
-for t in page.items:
-    print(t.createdAt, t.durationMs, t.transcript)
-
-client.stt.delete_transcription(page.items[0].id)
+vocea.discovery()           # DiscoveryDocument vigente
+vocea.refresh_discovery()   # lo pide ya, saltando la caché
+vocea.products()            # productos publicados
 ```
 
-## Referrals
-
-What each person you brought in has generated. `latestStatus` is `None` while a
-referee has not purchased anything yet.
+### Cualquier producto: `request`
 
 ```python
-stats = client.balance.referrals()
-print(stats.totalEarned, stats.referralPercentage)
-for r in stats.items:
-    print(r.refereeEmail, r.totalUsd, r.hasPurchased)
-
-history = client.balance.referral_history(stats.items[0].refereeId)
-for c in history.transactions:
-    print(c.date, c.commissionUsd, c.status)
+vocea.request("calls", "GET", "/workspaces")                       # JSON decodificado
+vocea.request("speech", "POST", "/algo-nuevo", json={"a": 1}, idempotency_key="k")
 ```
 
-## Your account
+Todos los métodos de abajo se implementan sobre esta misma función: autenticación, reintentos y
+errores son los mismos.
+
+## Superficie
+
+Los parámetros son kwargs en `snake_case`; las respuestas son `@dataclass` con los campos en
+`snake_case` (`audio.text_content`) y el JSON original en `.raw`. Los campos que el SDK no
+conoce se ignoran sin error; los que no llegan quedan en `None`. Los importes se devuelven como
+los manda la API (cadenas decimales en cuenta y Calls, números en Speech) y los instantes como
+cadenas RFC 3339.
+
+### `vocea.account` (las 6 rutas que aceptan clave)
+
+| Método | Ámbito |
+|---|---|
+| `me()` | cualquiera |
+| `organization_id()` | cualquiera |
+| `wallet.get()` · `wallet.list_transactions(...)` · `wallet.list_transactions_all(...)` · `wallet.list_holds(status=)` · `wallet.list_workspaces()` | `account:wallet.read` |
+| `billing.list_packages()` | pública |
+| `billing.create_checkout(package_id, success_url=)` | `account:billing.write` y que quien creó la clave sea `owner` |
+
+`organization_id` es opcional en todos (por omisión, la de la clave).
+
+### `vocea.speech`
+
+| Recurso | Métodos | Ámbito |
+|---|---|---|
+| `audios` | `generate` · `list` · `list_all` · `get` · `download` · `download_to` · `delete` | `speech:generate` (generate, delete); `speech:read` (el resto) |
+| `stt` | `transcribe` · `list_transcriptions` · `list_transcriptions_all` · `delete_transcription` | `speech:transcribe`; `speech:read` (listar) |
+| `voices` | `list` · `list_all` · `list_public` · `list_public_all` · `explore` · `explore_all` · `get` · `sample` · `sample_to` · `clone` · `update` · `update_metadata` · `update_providers` · `toggle_favorite` · `delete` | `speech:read`; `speech:voices.write` (clone, update*, toggle_favorite, delete) |
+| `models` | `list` · `get` · `languages` · `lite_languages` · `config` | `speech:read` en `list` (precio de la organización); el resto, público |
+| `providers` | `list` | `speech:read` |
+| `countries` | `list` · `regions` | `speech:read` |
 
 ```python
-me = client.users.me()
-print(me.email, me.preferredLanguage, me.balance)
+from vocea_sdk import premium_params, standard_params, studio_params
 
-# The request body is snake_case and the response comes back camelCase.
-# Fields you leave out are not sent, so this only changes the name.
-me = client.users.update(full_name="New Name")
-
-print(client.users.api_key_status().hasApiKey)
+audio = vocea.speech.audios.generate(
+    text="Hola", language_code="es",
+    provider_voice_id="…",                      # id de speech.voices.explore() con source == "provider"
+    speed=1.1, advanced_params=standard_params(expressiveness=60),
+)
 ```
 
-## Error Handling
+`generate` exige exactamente uno de `voice_id` y `provider_voice_id` (`ValueError` sin red) y no se
+reintenta tras enviar: Speech no admite `Idempotency-Key` y repetirlo podría cobrar dos veces.
+`audio.audio_url` es la URL pública de reproducción.
+
+Subidas (`transcribe`, `clone`): bytes, un binario abierto, una ruta (`str` o `PathLike`, se lee
+entera) o una tupla `(nombre, datos[, tipo])`; `clone` acepta de 1 a 20 muestras.
 
 ```python
-from vocea_sdk import VoceaError
+vocea.speech.stt.transcribe("grabacion.mp3", language="es-ES")
+vocea.speech.voices.clone(name="Mi voz", audio_sample=["a.mp3", "b.mp3"], provider_ids=["…"])
+```
+
+Descargas: `download(...) -> bytes`, `download_to(..., destino) -> int` (ruta o binario, en streaming);
+`voices.sample` y `voices.sample_to` igual.
+
+### `vocea.calls`
+
+Casi todo cuelga de un espacio de trabajo: el primer argumento es `workspace_id`. Los ámbitos no se
+implican entre sí (`calls:write` no da `calls:read`; el contenido completo de una llamada pide
+`calls:read` + `calls:transcripts.read`). Con una clave se actúa como operador y las respuestas
+pasan por una lista blanca de campos.
+
+| Recurso | Métodos | Ámbito |
+|---|---|---|
+| `data_declaration()` | | cualquier `calls:*` |
+| `templates`, `countries` | `list` | `calls:read` |
+| `workspaces` | `list` · `get` | `calls:read` |
+| `agents` | `list` · `get` · `create` · `replace` · `delete` | `calls:read`; `calls:write` (create, replace, delete) |
+| `voices` | `list` | `calls:read` |
+| `metrics` | `get(ws, from_=, to=, tz=)` | `calls:read` |
+| `caller_ids`, `schedule` | `get` | `calls:read` |
+| `calls` | `list` · `list_all` · `get` · `create` · `cancel` · `get_recording` | `calls:read` (+`calls:transcripts.read` para el contenido); `calls:write` (create, cancel); `calls:recordings.read` (get_recording) |
+| `campaigns` | `list` · `list_all` · `get` · `create` · `update` · `delete` · `start` · `pause` · `resume` · `cancel` · `progress` | `calls:read` (list, get, progress); `calls:write` el resto |
+| `orders` | `create` · `list` · `list_all` · `get` | `calls:write` (create); `calls:read` |
+| `imports` | `create` · `list` · `get` | `calls:write` (create); `calls:read` |
+| `callbacks` | `list` · `list_all` · `get` · `create` · `reschedule` · `cancel` · `pending_by_schedule` | `calls:read`; `calls:write` (create, reschedule, cancel) |
+| `notes` | `list` · `list_all` · `get` | `calls:transcripts.read` |
+
+Cosas que conviene saber:
+
+- **`calls.calls.create` llama a una persona de verdad y gasta saldo** (límite 5/min por persona que
+  creó la clave). `authorized` es obligatorio y el SDK **no** lo pone por ti: es la confirmación de que
+  la persona autorizó la llamada. `campaigns.start` y `campaigns.resume` también gastan saldo.
+- **Declaración de datos**: `orders.create` e `imports.create` exigen `data_declaration`
+  (`{"accepted": True, "version": vocea.calls.data_declaration().version}`). El SDK nunca la acepta
+  por nadie.
+- **Idempotencia**: `calls.create` y `orders.create` envían una `Idempotency-Key` (la tuya o un UUID
+  v4 generado), igual en todos los reintentos; el resultado trae `idempotency_key` y `replayed`.
+- **Parámetros opcionales**: lo que no pasas no se envía (Calls rechaza campos desconocidos).
+  `None` se envía como `null` cuando significa algo (`backup_voice_id=None` borra la voz de respaldo;
+  `campaigns.update(schedule=None)` hereda el horario del espacio; `from_number_id=None` es
+  «automático»). `UNSET` es el valor «no enviar» explícito.
+- **`calls.get_recording`**: devuelve un enlace firmado (no audio) y no se guarda. **Pendiente en la
+  API**: hoy toda clave recibe `403` aquí (la clave entra como operador y las grabaciones piden owner).
+- `notes.list` y el campo `note` de las rellamadas piden `calls:transcripts.read`.
+- No existen con clave (y el SDK no los ofrece): crear espacios, gasto y tope, agenda humana, equipo,
+  números propios, lista de «no llamar», gestión de webhooks, informes CSV, exportación de pedidos.
+
+## Errores
+
+```
+VoceaError
+├── VoceaConfigError                 opciones inválidas (sin red)
+├── VoceaDiscoveryError              documento ilegible, versión no soportada, cuenta inalcanzable
+├── VoceaProductUnavailableError     .product: el código no está en el descubrimiento
+├── VoceaConnectionError             red; la causa va en __cause__
+│   └── VoceaTimeoutError
+├── VoceaWebhookVerificationError
+└── VoceaAPIError                    respuesta HTTP no 2xx
+    ├── BadRequestError (400, 413, 415, 422) · AuthenticationError (401) · PaymentRequiredError (402)
+    ├── PermissionDeniedError (403)
+    │   ├── InsufficientScopeError   .required_scope
+    │   ├── ApiKeyNotAllowedError
+    │   └── ProductNotEntitledError
+    ├── NotFoundError (404) · ConflictError (409) · RateLimitError (429, .retry_after)
+    └── ServerError (5xx)
+        └── ServiceUnavailableError (503)
+```
+
+`VoceaAPIError` trae `status`, `code` (normalizado, en minúsculas), `raw_code` (tal cual vino),
+`message`, `field`, `details`, `product`, `request_id`, `retry_after` y `body`. La cuenta y Calls
+responden `{"error": {"code", "message", …}}`; Speech, `{"statusCode", "errorCode", "details"}`
+(a menudo solo `statusCode`: entonces `code` sale del estado, p. ej. `unauthenticated`).
+
+```python
+from vocea_sdk import InsufficientScopeError, PaymentRequiredError
 
 try:
-    audio = client.audios.generate(...)
-except VoceaError as e:
-    print(e.status_code, e.body)
-    # 402 with body["errorCode"] == "INSUFFICIENT_BALANCE" means no funds left
+    vocea.speech.audios.generate(...)
+except PaymentRequiredError as e:       # e.code == "insufficient_balance" | "spend_limit_reached"
+    ...
+except InsufficientScopeError as e:
+    print("a la clave le falta", e.required_scope)
 ```
 
-## Development
+Los argumentos inválidos detectados sin red (p. ej. `voice_id` y `provider_voice_id` a la vez) son
+`ValueError`, no `VoceaError`.
+
+Casos que conviene distinguir:
+
+| Caso | Cuenta | Speech | Calls |
+|---|---|---|---|
+| Clave inválida, revocada, caducada, o su creador dejó de ser owner/admin | `401 unauthenticated` | `401` | `401 unauthenticated` |
+| Muchas claves inválidas desde la misma IP | `429 rate_limited` en vez de 401 | — | — |
+| La ruta no admite clave | `403 api_key_not_allowed` | `403` `API_KEY_NOT_ALLOWED` | `403 api_key_not_allowed` |
+| Falta el ámbito | `403 insufficient_scope` + `details.scope` | `403` `INSUFFICIENT_SCOPE` | `403 insufficient_scope` |
+| Organización sin el producto | — | `403` `PRODUCT_NOT_ENTITLED` | `403 product_not_entitled` |
+| Sin saldo / límite | — | `402` `INSUFFICIENT_BALANCE` / `SPEND_LIMIT_REACHED` | `402 insufficient_balance` / `spend_limit_reached` / `workspace_limit_reached` |
+| La cuenta no responde al producto | — | `503` `AUTH_UNAVAILABLE`, `WALLET_UNAVAILABLE` | `503 platform_unavailable` |
+| Cobro sin confirmar | — | `503` `SETTLEMENT_PENDING` (no repetir; se resuelve solo) | — |
+
+## Reintentos
+
+Hasta `1 + max_retries` intentos, con espera `min(8 s, 0,5 s × 2ⁿ) × aleatorio[0,5; 1)` o el
+`Retry-After` de la respuesta (si es mayor de 60 s no se reintenta). Se reintenta:
+
+- fallos **antes de enviar** (DNS, conexión rechazada): cualquier método; antes se refresca el
+  descubrimiento, así que un host movido no rompe nada;
+- timeouts y cortes **tras enviar**, y `502`/`503`/`504`: solo `GET`, `HEAD`, `PUT` y `POST` con
+  `Idempotency-Key` (nunca `503 SETTLEMENT_PENDING`);
+- `429` **con** `Retry-After`: cualquier método; `409 idempotency_in_progress` en `POST` con clave.
+
+`DELETE` y `PATCH` no se reintentan tras enviar, ni `500` ni los demás `4xx`.
+
+## Paginación
+
+Cada API pagina a su manera y el SDK no lo disfraza: `list(...)` devuelve la página tal como llega y
+`list_all(...)` es un iterador perezoso que recorre todas (usa el límite máximo de la ruta salvo que
+pases `limit=`/`page_size=`).
+
+```python
+for audio in vocea.speech.audios.list_all():
+    ...
+```
+
+## Webhooks de Calls
+
+Se configuran en la web; el SDK solo **verifica** (sin red y sin cliente). Pasa el cuerpo **crudo**,
+no el JSON reserializado:
+
+```python
+from vocea_sdk import VoceaWebhookVerificationError, webhooks
+
+@app.post("/vocea")                                   # Flask
+def vocea_webhook():
+    try:
+        event = webhooks.verify(request.get_data(), request.headers, SECRET)
+    except VoceaWebhookVerificationError:
+        return "", 400
+    print(event.type, event.workspace_id, event.data)  # call.ended, order.updated…
+    return "", 204
+```
+
+Tolerancia de 300 s (`tolerance_seconds=`), comparación en tiempo constante y aceptación de dos
+firmas durante una rotación de secreto. Deduplica por `event.id` y responde `2xx` en menos de 10 s:
+el SDK no lo hace por ti.
+
+## Desarrollo
 
 ```bash
-pip install -e ".[dev]"
-pytest -q
+python -m pip install -e ".[dev]"
+ruff check . && ruff format --check . && mypy && pytest          # unitarias, sin red
+pytest e2e -m e2e                                                  # contra QA, solo a demanda
 ```
 
-## New in 0.5.0
+La suite e2e necesita `VOCEA_API_KEY` (clave de QA con los 10 ámbitos) y
+`VOCEA_ACCOUNT_URL=https://qa-account.vocea.app`; opcionales `VOCEA_E2E_LIMITED_KEY`,
+`VOCEA_E2E_WORKSPACE_ID`, `VOCEA_E2E_SPEND=1`, `VOCEA_E2E_CALL_TO` y `VOCEA_E2E_CHECKOUT=1`. Se lee
+de un `.env` local ignorado por git; sin `VOCEA_API_KEY` se salta entera y nunca corre en CI.
 
-- `auth.register(..., accept_terms=False)`: new optional last parameter. Pass
-  `True` only when the person signing up has accepted Vocea's Terms of Service
-  and Privacy Policy; the SDK never accepts on their behalf. When omitted or
-  `False` the request body is identical to 0.4.x, so this version keeps working
-  against an API that does not know the field yet. See
-  [Registering an account and accepting the terms](#registering-an-account-and-accepting-the-terms).
+## Migración de 0.x a 1.0
 
-## Fixed in 0.4.1
+**Qué cambia y por qué.** Desde la cuenta global de Vocea, la identidad, el saldo y los pagos son de la
+**organización**, y las claves son **de organización con ámbitos**. Las claves personales de 0.x **ya
+no funcionan**. Crea una clave nueva en la web de la cuenta (Organización → Claves de API) con los
+ámbitos que necesites.
 
-Two validations that now happen before the request leaves, so a mistake costs
-nothing instead of a round trip and a 400:
+| 0.x | 1.0 |
+|---|---|
+| `VoceaClient(api_key, base_url)` | `VoceaClient(api_key=…, account_url=…)`. `base_url` desaparece: los hosts salen del descubrimiento. |
+| `auth.*` (register, login, verify, forgot, reset, logout) | No existe: se hace en la web de la cuenta. |
+| `users.me()` | `account.me()` |
+| `users.update`, `users.delete_account`, `users.api_key_status/create_api_key/delete_api_key` | No existen con clave (web de la cuenta). |
+| `users.balance()` | `account.wallet.get()` (`available_usd`, cadena) |
+| `balance.list_packages()` | `account.billing.list_packages()` |
+| `balance.checkout(package_id, success_url)` | `account.billing.create_checkout(package_id, success_url=…)` (necesita `account:billing.write` y que quien creó la clave sea owner) |
+| `balance.list_transactions(...)` | `account.wallet.list_transactions(...)` (`page_size`, tipos nuevos, importes en cadena) |
+| `balance.referrals`, `balance.referral_history` | No existen con clave (panel de afiliado en la web). |
+| `client.audios.*`, `client.stt.*`, `client.voices.*`, `client.models.*` | `client.speech.audios.*`, `client.speech.stt.*`, `client.speech.voices.*`, `client.speech.models.*` |
+| `audios.generate(voice_id, text, language_code)` | `speech.audios.generate(text=…, language_code=…, voice_id=…)` (solo kwargs; `speed` ya no se envía si no se pasa) |
+| `audios.play_url(id)` | `audio.audio_url` de la respuesta |
+| `voices.favorite(id)` | `speech.voices.toggle_favorite(id)` (devuelve `SpeechFavoriteResult`) |
+| `voices.clone(name, audio_samples=[(nombre, binario, tipo)], …)` | `speech.voices.clone(name=…, audio_sample=[…], provider_ids=[…])` (admite rutas, bytes y tuplas) |
+| `stt.transcribe(file, filename, language)` | `speech.stt.transcribe(audio, language=…)` |
+| `voices.earnings(id)`, `voices.request_public(id)` | Ya no existen en la API. |
+| — | `speech.providers.list()`, `speech.countries.*`, `speech.voices.explore()`, `speech.voices.update_providers()` (nuevos) |
+| — | `calls.*` (nuevo) y `webhooks.verify` |
+| `VoceaError(status_code, body)` con `error_code` | `VoceaAPIError` y subclases con `status`, `code` (minúsculas, normalizado), `raw_code`, `details`, `request_id`. `VoceaError` es ahora la base de todo. |
+| Modelos con atributos camelCase (`model.textContent`) | snake_case (`model.text_content`); el JSON original en `model.raw` |
+| Sin reintentos ni `with`; un cliente HTTP por petición | reintentos (arriba), `with VoceaClient() as c:` y un `httpx.Client` por cliente |
 
-- `speed` was documented as 0.5–1.5 and never checked. Sending 3.0 spent the
-  request to be rejected by the API.
-- `voice_id` and `provider_voice_id` were checked by truthiness, so
-  `voice_id=""` read as "not provided" and you got the generic mutual-exclusion
-  error, which points at the wrong thing. An empty string now says so.
+## Licencia
 
-## New in 0.4.0
-
-The SDK covered 24 of the 42 methods the API exposes. Two of those gaps left it
-without a way out:
-
-- There was no `auth` resource at all, so there was no way into the platform
-  from Python — no sign-up, no sign-in.
-- `users` had only `balance()`. In particular `create_api_key()` was missing,
-  so the SDK required an API key and offered no way to obtain one.
-
-`models.list()` also dropped `providerId` while deserializing. Since
-`voices.clone()` requires `provider_ids` and that listing is the only place the
-SDK can get them from, cloning a voice was impossible without knowing the ids
-from somewhere else. It now returns `TtsModelListItem`, with `providerId` and
-`maxCharacters`.
-
-Added along the way: `stt.list_transcriptions` and `delete_transcription`,
-`voices.update_metadata` and `earnings`, `audios.play_url`,
-`generate(provider_voice_id=...)`, and `balance.referrals` /
-`referral_history`, which no SDK covered.
-
-`VoceaError` now exposes `error_code`. The API sanitizes its errors and often
-sends no `message`, so branching on the message text never worked well; the
-code is the stable part.
-
-`advanced_params` gained the `standard_params`, `premium_params` and
-`studio_params` builders. The documented range for `pitch` was wrong: it is −12
-to 12 **integer** semitones, not −100 to 100. That value reaches the provider
-unscaled, so anything outside that range was already being rejected upstream.
-The builders validate before the request goes out.
-
-Two deserialization bugs are fixed: `models.languages()` and `config()` used to
-raise `TypeError` as soon as the backend added a field, because they unpacked
-the response dict straight into the dataclass. They go through `from_dict` now,
-like everything else.
-
-## New in 0.3.0
-
-`client.users` and `client.balance` are new: `users.balance()`,
-`balance.list_packages()`, `balance.checkout()` and
-`balance.list_transactions()` close the gap with the Node SDK.
-
-## Breaking changes in 0.3.0
-
-Every balance field and the package model were renamed, and `voices.clone()`
-takes a new required `provider_ids` argument that the API already accepted.
-See the table above for the current names.
-
-`Voice` gained the fields the API had been sending all along
-(`cloneAudioDuration`, `languageCode`, `gender`, `lastUsedAt`, `deletedAt`,
-`providers`, `warnings`) and `Audio` gained `providerVoiceId` and
-`generationTimeMs`. `Voice.langSet` is deprecated: the server dropped the
-column and no longer sends it. `isFavorited`, `favoritesCount`, `country` and
-`region` are now optional, and `Audio.voiceId` is nullable — audio generated
-from a provider's catalogue voice has none.
-
-## Fixed in 0.3.0
-
-- **Voices and audios could not be read at all.** `Voice.from_dict` and
-  `Audio(**d)` unpacked the whole response into the dataclass, so every field
-  the server sent and the model did not declare raised a `TypeError`. Models
-  now drop unknown keys, and the test fixtures are copies of real API
-  responses instead of the subset the models happened to declare.
-- **The package did not import on the versions it advertised.** `models.py`
-  used PEP 695 generic syntax (`class PaginatedResponse[T]`), which requires
-  Python 3.12, while the package claims 3.10+. It is written with `TypeVar`
-  now, and a test parses every source file against the minimum version
-  declared in `pyproject.toml`. Verified on 3.10, 3.11 and 3.12.
+MIT
