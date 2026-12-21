@@ -62,7 +62,7 @@ class CampaignsResource:
         name: str,
         agent_id: str,
         window_tz: str | Unset = UNSET,
-        window_days: Sequence[str] | Unset = UNSET,
+        window_days: Sequence[int] | Unset = UNSET,
         window_start: str | Unset = UNSET,
         window_end: str | Unset = UNSET,
         max_concurrency: int | Unset = UNSET,
@@ -72,7 +72,10 @@ class CampaignsResource:
         schedule: Mapping[str, Any] | None | Unset = UNSET,
         timeout: float | None = None,
     ) -> CallsCampaign:
-        """Crea una campaña en borrador."""
+        """Crea una campaña en borrador.
+
+        `window_days` son enteros de 0 a 6 (0 = domingo; Calls rechaza el domingo
+        con `sunday_not_allowed`, así que van de 1 a 6)."""
         body = drop_unset(
             name=name,
             agent_id=agent_id,
@@ -99,7 +102,7 @@ class CampaignsResource:
         name: str | Unset = UNSET,
         agent_id: str | Unset = UNSET,
         window_tz: str | Unset = UNSET,
-        window_days: Sequence[str] | Unset = UNSET,
+        window_days: Sequence[int] | Unset = UNSET,
         window_start: str | Unset = UNSET,
         window_end: str | Unset = UNSET,
         max_concurrency: int | Unset = UNSET,
@@ -109,7 +112,8 @@ class CampaignsResource:
         schedule: Mapping[str, Any] | None | Unset = UNSET,
         timeout: float | None = None,
     ) -> CallsCampaign:
-        """Cambio parcial (`PATCH`). `schedule`: ausente conserva, `None`
+        """Cambio parcial (`PATCH`). `window_days`: enteros 0-6, 0 = domingo y
+        Calls lo rechaza (`sunday_not_allowed`). `schedule`: ausente conserva, `None`
         hereda el del espacio, un mapa lo reemplaza. Sin ningún campo, la API
         responde `422 empty_patch`."""
         body = drop_unset(

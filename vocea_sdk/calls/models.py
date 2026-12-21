@@ -318,7 +318,7 @@ class CallsCampaign(Model):
     name: str
     status: str
     window_tz: str
-    window_days: list[str]
+    window_days: list[int]  # 0-6, 0 = domingo (Calls rechaza el domingo)
     window_start: str
     window_end: str
     max_concurrency: int

@@ -297,12 +297,12 @@ def test_campaigns_crud_y_acciones(api: FakeApi, client: VoceaClient) -> None:
     assert query_of(api.api_requests[-1]) == {"status": "running", "limit": "10"}
     assert client.calls.campaigns.get(WS, "ca1").progress == {"done": 0}
     client.calls.campaigns.create(
-        WS, name="Dic", agent_id="ag1", window_days=["mon"], schedule=None
+        WS, name="Dic", agent_id="ag1", window_days=[1, 2, 3], schedule=None
     )
     assert body_of(api.last("POST", f"{W}/campaigns")) == {
         "name": "Dic",
         "agent_id": "ag1",
-        "window_days": ["mon"],
+        "window_days": [1, 2, 3],
         "schedule": None,
     }
     client.calls.campaigns.update(WS, "ca1", max_concurrency=5)
