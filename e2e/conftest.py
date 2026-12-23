@@ -1,12 +1,11 @@
-"""Suite e2e contra QA. Solo a demanda, NUNCA en CI:
+"""Suite e2e contra la API real, con una organización de prueba. Solo a demanda, NUNCA en CI:
 
-    VOCEA_API_KEY=vca_… VOCEA_ACCOUNT_URL=https://qa-account.vocea.app \\
-        pytest e2e -m e2e
+    VOCEA_API_KEY=vca_… pytest e2e -m e2e
 
 Variables (también se leen de un `.env` local, ignorado por git):
 
-    VOCEA_API_KEY            clave de QA con los 10 ámbitos (obligatoria; sin ella se salta todo)
-    VOCEA_ACCOUNT_URL        https://qa-account.vocea.app
+    VOCEA_API_KEY            clave con los 10 ámbitos (obligatoria; sin ella se salta todo)
+    VOCEA_ACCOUNT_URL        opcional: por omisión, https://account.vocea.app
     VOCEA_E2E_LIMITED_KEY    opcional: clave solo con speech:read
     VOCEA_E2E_WORKSPACE_ID   opcional: espacio de trabajo de Calls de esa organización
     VOCEA_E2E_SPEND=1        opcional: habilita lo que gasta saldo (mínimo)

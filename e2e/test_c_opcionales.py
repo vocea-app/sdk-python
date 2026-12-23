@@ -6,7 +6,7 @@ import os
 import uuid
 
 import pytest
-from vocea_sdk import PermissionDeniedError, VoceaClient
+from vocea_sdk import VoceaClient
 
 
 @pytest.mark.skipif(not os.environ.get("VOCEA_E2E_CALL_TO"), reason="sin VOCEA_E2E_CALL_TO")
@@ -41,14 +41,9 @@ def test_checkout(vocea: VoceaClient) -> None:
 
 
 def test_grabacion(vocea: VoceaClient, workspace_id: str) -> None:
-    """Hoy se espera 403 (P1: la clave entra como operador y las grabaciones piden
-    owner). Cuando Calls lo arregle, debe dar `{url, expires_at}`."""
     page = vocea.calls.calls.list(workspace_id, limit=25)
     call = next((c for c in page.calls if c.has_recording), None)
     if call is None:
         pytest.skip("no hay una llamada con grabación")
-    try:
-        link = vocea.calls.calls.get_recording(workspace_id, call.id)
-    except PermissionDeniedError:
-        return  # pendiente en la API (P1)
+    link = vocea.calls.calls.get_recording(workspace_id, call.id)
     assert link.url.startswith("https://") and link.expires_at

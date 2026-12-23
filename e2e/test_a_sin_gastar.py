@@ -19,10 +19,6 @@ def test_descubrimiento(vocea: VoceaClient) -> None:
     assert {"speech", "calls"} <= set(codes)
     for code in ("speech", "calls"):
         assert codes[code].startswith("https://") and codes[code].endswith("/api/v1")
-    if "qa-account" in vocea._transport.account_url:
-        assert codes["speech"].startswith("https://qa-") and codes["calls"].startswith(
-            "https://qa-"
-        )
 
 
 def test_cuenta(vocea: VoceaClient) -> None:

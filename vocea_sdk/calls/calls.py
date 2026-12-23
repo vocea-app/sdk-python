@@ -117,10 +117,7 @@ class CallsResource:
         download: bool = False,
         timeout: float | None = None,
     ) -> CallsRecordingLink:
-        """Enlace firmado (10 min por omisión) a la grabación; no se guarda.
-
-        Pendiente en la API: hoy toda clave recibe `403 forbidden` aquí.
-        """
+        """Enlace firmado (10 min por omisión) a la grabación; no se guarda."""
         data = self._t.request(
             "calls",
             "GET",

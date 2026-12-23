@@ -153,8 +153,8 @@ Cosas que conviene saber:
   `None` se envía como `null` cuando significa algo (`backup_voice_id=None` borra la voz de respaldo;
   `campaigns.update(schedule=None)` hereda el horario del espacio; `from_number_id=None` es
   «automático»). `UNSET` es el valor «no enviar» explícito.
-- **`calls.get_recording`**: devuelve un enlace firmado (no audio) y no se guarda. **Pendiente en la
-  API**: hoy toda clave recibe `403` aquí (la clave entra como operador y las grabaciones piden owner).
+- **`calls.get_recording`**: devuelve un enlace firmado (no audio) y no se guarda. Pide el
+  ámbito `calls:recordings.read`.
 - `notes.list` y el campo `note` de las rellamadas piden `calls:transcripts.read`.
 - No existen con clave (y el SDK no los ofrece): crear espacios, gasto y tope, agenda humana, equipo,
   números propios, lista de «no llamar», gestión de webhooks, informes CSV, exportación de pedidos.
@@ -263,11 +263,11 @@ el SDK no lo hace por ti.
 ```bash
 python -m pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy && pytest          # unitarias, sin red
-pytest e2e -m e2e                                                  # contra QA, solo a demanda
+pytest e2e -m e2e                                                  # contra la API real, solo a demanda
 ```
 
-La suite e2e necesita `VOCEA_API_KEY` (clave de QA con los 10 ámbitos) y
-`VOCEA_ACCOUNT_URL=https://qa-account.vocea.app`; opcionales `VOCEA_E2E_LIMITED_KEY`,
+La suite e2e necesita `VOCEA_API_KEY` (clave con los 10 ámbitos de una organización de
+prueba); opcionales `VOCEA_ACCOUNT_URL`, `VOCEA_E2E_LIMITED_KEY`,
 `VOCEA_E2E_WORKSPACE_ID`, `VOCEA_E2E_SPEND=1`, `VOCEA_E2E_CALL_TO` y `VOCEA_E2E_CHECKOUT=1`. Se lee
 de un `.env` local ignorado por git; sin `VOCEA_API_KEY` se salta entera y nunca corre en CI.
 
