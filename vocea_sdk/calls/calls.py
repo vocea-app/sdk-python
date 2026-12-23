@@ -6,13 +6,12 @@ from typing import Iterator, Mapping
 from .._http import Transport
 from .._pagination import paginate_offset
 from .._unset import UNSET, Unset, drop_unset
-from .models import CallsCall, CallsCallCreated, CallsCallDetail, CallsCallPage, CallsRecordingLink
+from .models import CallsCall, CallsCallCreated, CallsCallDetail, CallsCallPage
 from .reference import q, ws_path
 
 
 class CallsResource:
-    """Llamadas (`calls:read`; crear y cancelar piden `calls:write`; la
-    grabación, `calls:recordings.read`)."""
+    """Llamadas (`calls:read`; crear y cancelar piden `calls:write`)."""
 
     def __init__(self, transport: Transport) -> None:
         self._t = transport
@@ -108,21 +107,3 @@ class CallsResource:
         result = CallsCallCreated.from_dict(data)
         result.replayed = False
         return result
-
-    def get_recording(
-        self,
-        workspace_id: str,
-        call_id: str,
-        *,
-        download: bool = False,
-        timeout: float | None = None,
-    ) -> CallsRecordingLink:
-        """Enlace firmado (10 min por omisión) a la grabación; no se guarda."""
-        data = self._t.request(
-            "calls",
-            "GET",
-            ws_path(workspace_id, f"/calls/{q(call_id)}/recording"),
-            query={"download": "1" if download else None},
-            timeout=timeout,
-        )
-        return CallsRecordingLink.from_dict(data)

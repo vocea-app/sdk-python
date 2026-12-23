@@ -306,12 +306,6 @@ class CallsCallCreated(Model):
 
 
 @dataclass
-class CallsRecordingLink(Model):
-    url: str
-    expires_at: str
-
-
-@dataclass
 class CallsCampaign(Model):
     id: str
     agent_id: str

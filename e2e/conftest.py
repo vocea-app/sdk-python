@@ -4,7 +4,7 @@
 
 Variables (también se leen de un `.env` local, ignorado por git):
 
-    VOCEA_API_KEY            clave con los 10 ámbitos (obligatoria; sin ella se salta todo)
+    VOCEA_API_KEY            clave con los 9 ámbitos (obligatoria; sin ella se salta todo)
     VOCEA_ACCOUNT_URL        opcional: por omisión, https://account.vocea.app
     VOCEA_E2E_LIMITED_KEY    opcional: clave solo con speech:read
     VOCEA_E2E_WORKSPACE_ID   opcional: espacio de trabajo de Calls de esa organización

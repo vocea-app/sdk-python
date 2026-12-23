@@ -269,16 +269,10 @@ def test_calls_create_cuerpo_y_authorized_no_se_rellena(api: FakeApi, client: Vo
     assert len(key) == 36 and key[14] == "4"
 
 
-def test_calls_cancel_y_recording(api: FakeApi, client: VoceaClient) -> None:
+def test_calls_cancel(api: FakeApi, client: VoceaClient) -> None:
     api.post(f"{W}/calls/c1/cancel", CALL)
-    api.get(f"{W}/calls/c1/recording", {"url": "https://signed", "expires_at": "z"})
     assert client.calls.calls.cancel(WS, "c1").status == "queued"
     assert "idempotency-key" not in api.api_requests[-1].headers
-    link = client.calls.calls.get_recording(WS, "c1")
-    assert api.api_requests[-1].url.query == b""
-    client.calls.calls.get_recording(WS, "c1", download=True)
-    assert query_of(api.api_requests[-1]) == {"download": "1"}
-    assert link.url == "https://signed"
 
 
 # -- campañas --------------------------------------------------------------------

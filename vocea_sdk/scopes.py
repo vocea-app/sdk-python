@@ -15,7 +15,6 @@ class Scopes:
     SPEECH_VOICES_WRITE: Final = "speech:voices.write"
     CALLS_READ: Final = "calls:read"
     CALLS_WRITE: Final = "calls:write"
-    CALLS_RECORDINGS_READ: Final = "calls:recordings.read"
     CALLS_TRANSCRIPTS_READ: Final = "calls:transcripts.read"
 
     ALL: Final = (
@@ -27,6 +26,5 @@ class Scopes:
         SPEECH_VOICES_WRITE,
         CALLS_READ,
         CALLS_WRITE,
-        CALLS_RECORDINGS_READ,
         CALLS_TRANSCRIPTS_READ,
     )

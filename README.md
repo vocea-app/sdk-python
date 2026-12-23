@@ -132,7 +132,7 @@ pasan por una lista blanca de campos.
 | `voices` | `list` | `calls:read` |
 | `metrics` | `get(ws, from_=, to=, tz=)` | `calls:read` |
 | `caller_ids`, `schedule` | `get` | `calls:read` |
-| `calls` | `list` · `list_all` · `get` · `create` · `cancel` · `get_recording` | `calls:read` (+`calls:transcripts.read` para el contenido); `calls:write` (create, cancel); `calls:recordings.read` (get_recording) |
+| `calls` | `list` · `list_all` · `get` · `create` · `cancel` | `calls:read` (+`calls:transcripts.read` para el contenido); `calls:write` (create, cancel) |
 | `campaigns` | `list` · `list_all` · `get` · `create` · `update` · `delete` · `start` · `pause` · `resume` · `cancel` · `progress` | `calls:read` (list, get, progress); `calls:write` el resto |
 | `orders` | `create` · `list` · `list_all` · `get` | `calls:write` (create); `calls:read` |
 | `imports` | `create` · `list` · `get` | `calls:write` (create); `calls:read` |
@@ -153,8 +153,7 @@ Cosas que conviene saber:
   `None` se envía como `null` cuando significa algo (`backup_voice_id=None` borra la voz de respaldo;
   `campaigns.update(schedule=None)` hereda el horario del espacio; `from_number_id=None` es
   «automático»). `UNSET` es el valor «no enviar» explícito.
-- **`calls.get_recording`**: devuelve un enlace firmado (no audio) y no se guarda. Pide el
-  ámbito `calls:recordings.read`.
+- **Grabaciones**: solo se escuchan desde la web; una clave de API no da acceso a ellas.
 - `notes.list` y el campo `note` de las rellamadas piden `calls:transcripts.read`.
 - No existen con clave (y el SDK no los ofrece): crear espacios, gasto y tope, agenda humana, equipo,
   números propios, lista de «no llamar», gestión de webhooks, informes CSV, exportación de pedidos.
@@ -266,10 +265,21 @@ ruff check . && ruff format --check . && mypy && pytest          # unitarias, si
 pytest e2e -m e2e                                                  # contra la API real, solo a demanda
 ```
 
-La suite e2e necesita `VOCEA_API_KEY` (clave con los 10 ámbitos de una organización de
+La suite e2e necesita `VOCEA_API_KEY` (clave con los 9 ámbitos de una organización de
 prueba); opcionales `VOCEA_ACCOUNT_URL`, `VOCEA_E2E_LIMITED_KEY`,
 `VOCEA_E2E_WORKSPACE_ID`, `VOCEA_E2E_SPEND=1`, `VOCEA_E2E_CALL_TO` y `VOCEA_E2E_CHECKOUT=1`. Se lee
 de un `.env` local ignorado por git; sin `VOCEA_API_KEY` se salta entera y nunca corre en CI.
+
+## Cambios
+
+### 1.1.0
+
+- **Se retira `calls.calls.get_recording`**, con su tipo de respuesta y la constante de ámbito `Scopes.CALLS_RECORDINGS_READ`. Las grabaciones de llamadas
+  solo se escuchan desde la web: las claves de API ya no dan acceso a ellas.
+- Con una versión 1.0.0, esa llamada responde ahora `403` (`api_key_not_allowed`).
+- Las claves que tenían ese permiso siguen funcionando con los demás.
+- Los datos sobre la grabación que devuelven las llamadas y los espacios de trabajo, y el aviso
+  `call.recording_ready`, no cambian.
 
 ## Migración de 0.x a 1.0
 

@@ -38,12 +38,3 @@ def test_checkout(vocea: VoceaClient) -> None:
     package = vocea.account.billing.list_packages()[0]
     checkout = vocea.account.billing.create_checkout(package.id)
     assert checkout.checkout_url.startswith("https://")
-
-
-def test_grabacion(vocea: VoceaClient, workspace_id: str) -> None:
-    page = vocea.calls.calls.list(workspace_id, limit=25)
-    call = next((c for c in page.calls if c.has_recording), None)
-    if call is None:
-        pytest.skip("no hay una llamada con grabación")
-    link = vocea.calls.calls.get_recording(workspace_id, call.id)
-    assert link.url.startswith("https://") and link.expires_at
