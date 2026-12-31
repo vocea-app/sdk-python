@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 from pathlib import Path
 from typing import Any
 
@@ -465,6 +466,28 @@ def test_providers_y_countries(api: FakeApi, client: VoceaClient) -> None:
 def test_ids_con_caracteres_raros_se_escapan(api: FakeApi, client: VoceaClient) -> None:
     api.get(f"{SPEECH}/audios/..%2F..%2Fx", AUDIO)
     client.speech.audios.get("../../x")
+
+
+# -- expressive ----------------------------------------------------------------
+
+
+def test_expressive_proveedor_fishaudio(api: FakeApi, client: VoceaClient) -> None:
+    api.get(
+        f"{SPEECH}/providers",
+        [{"id": "p4", "name": "fishaudio", "label": "Expressive", "description": "d"}],
+    )
+    (provider,) = client.speech.providers.list()
+    assert (provider.name, provider.label) == ("fishaudio", "Expressive")
+
+
+def test_expressive_generate_envia_los_corchetes_sin_advanced_params(
+    api: FakeApi, client: VoceaClient
+) -> None:
+    api.post(f"{SPEECH}/audios/generate", AUDIO)
+    text = "[emocionado] Hola [susurrando] adiós"
+    client.speech.audios.generate(text=text, language_code="es", provider_voice_id="pv1")
+    sent = json.loads(api.last("POST", f"{SPEECH}/audios/generate").content)
+    assert sent == {"text": text, "language_code": "es", "provider_voice_id": "pv1"}
 
 
 # -- params --------------------------------------------------------------------

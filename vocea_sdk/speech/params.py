@@ -7,6 +7,10 @@ claves correctas.
 Casi todo es una escala de 0 a 100 que la API reconvierte al rango nativo de
 cada proveedor. La excepción es `pitch`: son semitonos de verdad, así que va de
 -12 a 12 y tiene que ser entero.
+
+La calidad `expressive` (Fish Audio) no tiene parámetros avanzados ni
+constructor: la emoción se escribe en el texto, entre corchetes, por ejemplo
+`[emocionado]` o `[susurrando]`.
 """
 
 from __future__ import annotations

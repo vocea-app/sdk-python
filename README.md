@@ -105,6 +105,20 @@ audio = vocea.speech.audios.generate(
 reintenta tras enviar: Speech no admite `Idempotency-Key` y repetirlo podría cobrar dos veces.
 `audio.audio_url` es la URL pública de reproducción.
 
+Hay cuatro calidades, para voces del catálogo y clonadas: Standard (`inworld`), Premium (`minimax`),
+Studio (`elevenlabs`) y Expressive (`fishaudio`). La decide el `tts_model_id`;
+`vocea.speech.providers.list()` devuelve las disponibles. Standard, Premium y Studio tienen sus
+parámetros avanzados (`standard_params`, `premium_params`, `studio_params`). Expressive no tiene: la
+emoción se escribe en el texto, entre corchetes, por ejemplo `[emocionado]` o `[susurrando]`.
+
+```python
+audio = vocea.speech.audios.generate(
+    text="[emocionado] ¡Llegó tu pedido! [susurrando] Es una sorpresa.", language_code="es",
+    provider_voice_id="…",                      # voz con provider_name == "fishaudio"
+    tts_model_id="…",                           # modelo de Expressive, de speech.models.list()
+)
+```
+
 Subidas (`transcribe`, `clone`): bytes, un binario abierto, una ruta (`str` o `PathLike`, se lee
 entera) o una tupla `(nombre, datos[, tipo])`; `clone` acepta de 1 a 20 muestras.
 
@@ -271,6 +285,11 @@ prueba); opcionales `VOCEA_ACCOUNT_URL`, `VOCEA_E2E_LIMITED_KEY`,
 de un `.env` local ignorado por git; sin `VOCEA_API_KEY` se salta entera y nunca corre en CI.
 
 ## Cambios
+
+### 1.2.0
+
+- Calidad **Expressive** (proveedor `fishaudio`) para voces del catálogo, clonadas y generación de
+  audio. La emoción se escribe en el texto, entre corchetes; no tiene parámetros avanzados.
 
 ### 1.1.0
 
